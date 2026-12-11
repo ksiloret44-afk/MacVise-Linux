@@ -1,0 +1,58 @@
+{
+  "name": "macvise-linux",
+  "version": "1.0.0",
+  "description": "MacVise pour Linux — Client SSH, SFTP, FTPS & FTP double panneau, Terminal, Tunnels & Chat d'équipe chiffré",
+  "main": "src/main.js",
+  "author": "MacVise",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "basic-ftp": "^5.0.5",
+    "ssh2": "^1.16.0",
+    "xterm": "^5.3.0",
+    "xterm-addon-fit": "^0.8.0"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.macvise.linux",
+    "productName": "MacVise",
+    "copyright": "Copyright © 2026 MacVise",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Network;Utility;",
+      "maintainer": "MacVise <contact@macvise.fr>",
+      "synopsis": "Client SSH, SFTP, FTPS & FTP moderne et gratuit",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "appImage": {
+      "artifactName": "MacVise-${version}-Linux-x86_64.AppImage"
+    },
+    "deb": {
+      "artifactName": "MacVise-${version}-Linux-amd64.deb"
+    }
+  }
+}

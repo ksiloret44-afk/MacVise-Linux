@@ -1,0 +1,58 @@
+name: Build MacVise Linux (.AppImage & .deb)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Linux AppImage & Debian package (.deb)
+        run: npm run dist
+
+      - name: Compute SHA-256 checksums
+        id: sha
+        shell: bash
+        run: |
+          APPIMG=$(ls dist/MacVise-*-Linux-*.AppImage | head -n 1)
+          DEB=$(ls dist/MacVise-*-Linux-*.deb | head -n 1)
+          SHA_APPIMG=$(sha256sum "$APPIMG" | awk '{print $1}')
+          SHA_DEB=$(sha256sum "$DEB" | awk '{print $1}')
+          echo "appimg_name=$(basename "$APPIMG")" >> "$GITHUB_OUTPUT"
+          echo "deb_name=$(basename "$DEB")" >> "$GITHUB_OUTPUT"
+          echo "sha_appimg=$SHA_APPIMG" >> "$GITHUB_OUTPUT"
+          echo "sha_deb=$SHA_DEB" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+          name: "MacVise pour Linux ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}"
+          body: |
+            ### MacVise pour Linux
+            - Client natif **SSH, SFTP, FTPS & FTP** double panneau, Terminal intégré, Tunnels SSH, Synchronisation, Éditeur distant et Chat d'équipe chiffré.
+            - Disponible en **AppImage universelle** (Ubuntu, Debian, Fedora, Arch, Mint…) et en paquet **`.deb`** (Ubuntu / Debian).
+
+            ---
+            - `${{ steps.sha.outputs.appimg_name }}` — `SHA256: ${{ steps.sha.outputs.sha_appimg }}`
+            - `${{ steps.sha.outputs.deb_name }}` — `SHA256: ${{ steps.sha.outputs.sha_deb }}`
+          files: |
+            dist/MacVise-*-Linux-*.AppImage
+            dist/MacVise-*-Linux-*.deb
