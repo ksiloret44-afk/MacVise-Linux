@@ -157,8 +157,19 @@ function registerIPC() {
           if (res.statusCode !== 200) return resolve({ available: false, current: app.getVersion() });
           const rel = JSON.parse(data);
           const remote = String(rel.tag_name || '').replace(/^v/i, '');
-          const linuxAsset = (rel.assets || []).find(a => /\.AppImage$/i.test(a.name))
-            || (rel.assets || []).find(a => /\.deb$/i.test(a.name));
+          const assets = rel.assets || [];
+          const isArm = process.arch === 'arm64';
+          const isAppImage = Boolean(process.env.APPIMAGE);
+          const archRe = isArm ? /arm64|aarch64/i : /amd64|x86_64|x64/i;
+          let linuxAsset = null;
+          if (isAppImage) {
+            linuxAsset = assets.find(a => /\.AppImage$/i.test(a.name) && archRe.test(a.name))
+              || assets.find(a => /\.AppImage$/i.test(a.name));
+          } else {
+            linuxAsset = assets.find(a => /\.deb$/i.test(a.name) && archRe.test(a.name))
+              || assets.find(a => /\.AppImage$/i.test(a.name) && archRe.test(a.name))
+              || assets.find(a => /\.deb$/i.test(a.name));
+          }
           const body = rel.body || '';
           let expectedSha = '';
           if (linuxAsset) {
@@ -185,7 +196,7 @@ function registerIPC() {
 
   ipcMain.handle('app:installUpdate', async (_e, { url, assetName, expectedSha }) => {
     if (!url || !expectedSha) throw new Error('Signature SHA-256 obligatoire absente pour la mise à jour.');
-    const safeName = path.basename(assetName || 'MacVise-Update.AppImage');
+    const safeName = path.basename(assetName || 'MacVise-Update.deb');
     const dlDir = app.getPath('downloads') || os.tmpdir();
     const dest = path.join(dlDir, safeName);
     const actualSha = await downloadWithRedirect(url, dest, (pct) => {
@@ -197,12 +208,24 @@ function registerIPC() {
     }
     if (safeName.toLowerCase().endsWith('.appimage')) {
       try { fs.chmodSync(dest, 0o755); } catch {}
-      spawn(dest, [], { detached: true, stdio: 'ignore' }).unref();
+      const args = process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [];
+      spawn(dest, args, { detached: true, stdio: 'ignore' }).unref();
       app.quit();
-    } else {
-      shell.showItemInFolder(dest);
+      return { installed: true, path: dest };
     }
-    return true;
+    if (safeName.toLowerCase().endsWith('.deb')) {
+      try {
+        execFileSync('pkexec', ['apt', 'install', '-y', dest], { stdio: 'pipe' });
+        app.relaunch();
+        app.quit();
+        return { installed: true, path: dest };
+      } catch {
+        shell.showItemInFolder(dest);
+        return { installed: false, manual: true, path: dest };
+      }
+    }
+    shell.showItemInFolder(dest);
+    return { installed: false, manual: true, path: dest };
   });
 
   // Système de fichiers local Linux

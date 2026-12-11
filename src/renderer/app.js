@@ -277,7 +277,12 @@
     $('btnUpdInstall').disabled = true;
     $('updProgressWrap').classList.remove('hidden');
     try {
-      await api.installUpdate(pendingUpdate);
+      const res = await api.installUpdate(pendingUpdate);
+      if (res && res.manual && res.path) {
+        alert(`✅ Mise à jour vérifiée (SHA-256) et téléchargée ici :\n${res.path}\n\nInstalle-la avec :\nsudo apt install "${res.path}"`);
+        $('updateModal').classList.add('hidden');
+        $('btnUpdInstall').disabled = false;
+      }
     } catch (err) {
       alert(err.message || String(err));
       $('btnUpdInstall').disabled = false;
