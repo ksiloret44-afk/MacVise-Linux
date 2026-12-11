@@ -180,7 +180,8 @@ function registerIPC() {
           const body = rel.body || '';
           let expectedSha = '';
           if (linuxAsset) {
-            const re = new RegExp(`${linuxAsset.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^a-f0-9]*([a-f0-9]{64})`, 'i');
+            const escaped = linuxAsset.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const re = new RegExp(`${escaped}[^\\n]*?sha256\\s*[:=]\\s*([a-f0-9]{64})`, 'i');
             const m = body.match(re) || body.match(/sha256\s*[:=]\s*([a-f0-9]{64})/i);
             if (m) expectedSha = m[1].toLowerCase();
           }
