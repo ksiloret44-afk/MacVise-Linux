@@ -1,6 +1,6 @@
 {
   "name": "macvise-linux",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "MacVise pour Linux — Client SSH, SFTP, FTPS & FTP double panneau, Terminal, Tunnels & Chat d'équipe chiffré",
   "main": "src/main.js",
   "author": "MacVise",
@@ -58,7 +58,17 @@
       "artifactName": "MacVise-${version}-Linux-${arch}.AppImage"
     },
     "deb": {
-      "artifactName": "MacVise-${version}-Linux-${arch}.deb"
+      "artifactName": "MacVise-${version}-Linux-${arch}.deb",
+      "depends": [
+        "libgtk-3-0 | libgtk-3-0t64",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0 | libatspi2.0-0t64",
+        "libuuid1"
+      ]
     }
   }
 }

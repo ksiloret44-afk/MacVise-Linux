@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const { app, safeStorage } = require('electron');
+const { app } = require('electron');
 
 class MacViseStore {
   constructor() {
@@ -62,10 +62,6 @@ class MacViseStore {
         const decipher = crypto.createDecipheriv('aes-256-gcm', this._fallbackKey(), iv);
         decipher.setAuthTag(tag);
         return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
-      }
-      if ((stored.startsWith('ss:') || stored.startsWith('dpapi:')) && safeStorage && safeStorage.isEncryptionAvailable()) {
-        const raw = stored.startsWith('ss:') ? stored.slice(3) : stored.slice(6);
-        return safeStorage.decryptString(Buffer.from(raw, 'base64'));
       }
     } catch {}
     return '';
