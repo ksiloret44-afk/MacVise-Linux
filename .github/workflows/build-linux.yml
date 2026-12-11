@@ -1,4 +1,4 @@
-name: Build MacVise Linux (.AppImage & .deb)
+name: Build MacVise Linux (.AppImage & .deb — x64 & ARM64)
 
 on:
   push:
@@ -24,35 +24,35 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build Linux AppImage & Debian package (.deb)
+      - name: Build Linux AppImage & Debian packages (x64 + ARM64)
         run: npm run dist
 
       - name: Compute SHA-256 checksums
         id: sha
         shell: bash
         run: |
-          APPIMG=$(ls dist/MacVise-*-Linux-*.AppImage | head -n 1)
-          DEB=$(ls dist/MacVise-*-Linux-*.deb | head -n 1)
-          SHA_APPIMG=$(sha256sum "$APPIMG" | awk '{print $1}')
-          SHA_DEB=$(sha256sum "$DEB" | awk '{print $1}')
-          echo "appimg_name=$(basename "$APPIMG")" >> "$GITHUB_OUTPUT"
-          echo "deb_name=$(basename "$DEB")" >> "$GITHUB_OUTPUT"
-          echo "sha_appimg=$SHA_APPIMG" >> "$GITHUB_OUTPUT"
-          echo "sha_deb=$SHA_DEB" >> "$GITHUB_OUTPUT"
+          {
+            echo "checksums<<EOF"
+            for f in dist/MacVise-*-Linux-*.AppImage dist/MacVise-*-Linux-*.deb; do
+              [ -f "$f" ] || continue
+              H=$(sha256sum "$f" | awk '{print $1}')
+              echo "- \`$(basename "$f")\` — \`SHA256: $H\`"
+            done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
-          name: "MacVise pour Linux ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.1' }}
+          name: "MacVise pour Linux ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.1' }}"
           body: |
-            ### MacVise pour Linux
+            ### MacVise pour Linux (x86_64 / amd64 & ARM64)
             - Client natif **SSH, SFTP, FTPS & FTP** double panneau, Terminal intégré, Tunnels SSH, Synchronisation, Éditeur distant et Chat d'équipe chiffré.
-            - Disponible en **AppImage universelle** (Ubuntu, Debian, Fedora, Arch, Mint…) et en paquet **`.deb`** (Ubuntu / Debian).
+            - Compatible **PC Linux (amd64 / x86_64)** et **ARM64 (VM Linux sur Mac Apple Silicon, Raspberry Pi 4/5)** en `.AppImage` et `.deb`.
 
             ---
-            - `${{ steps.sha.outputs.appimg_name }}` — `SHA256: ${{ steps.sha.outputs.sha_appimg }}`
-            - `${{ steps.sha.outputs.deb_name }}` — `SHA256: ${{ steps.sha.outputs.sha_deb }}`
+            ${{ steps.sha.outputs.checksums }}
           files: |
             dist/MacVise-*-Linux-*.AppImage
             dist/MacVise-*-Linux-*.deb
