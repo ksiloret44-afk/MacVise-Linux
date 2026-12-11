@@ -14,6 +14,13 @@ let mainWindow = null;
 let store = null;
 let ssh = null;
 
+process.on('uncaughtException', (err) => {
+  try { console.error('[MacVise uncaughtException]', err); } catch {}
+});
+process.on('unhandledRejection', (err) => {
+  try { console.error('[MacVise unhandledRejection]', err); } catch {}
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1320,

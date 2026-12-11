@@ -41,9 +41,8 @@ class MacViseStore {
 
   encryptSecret(plain) {
     if (!plain) return '';
-    if (safeStorage && safeStorage.isEncryptionAvailable()) {
-      return 'ss:' + safeStorage.encryptString(plain).toString('base64');
-    }
+    // Sur Linux (XFCE/VM sans trousseau GNOME déverrouillé), safeStorage/libsecret peut faire crasher Electron en C++.
+    // On chiffre directement en AES-256-GCM avec clé locale 0600 dans le dossier utilisateur.
     const key = this._fallbackKey();
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -55,10 +54,6 @@ class MacViseStore {
   decryptSecret(stored) {
     if (!stored) return '';
     try {
-      if ((stored.startsWith('ss:') || stored.startsWith('dpapi:')) && safeStorage && safeStorage.isEncryptionAvailable()) {
-        const raw = stored.startsWith('ss:') ? stored.slice(3) : stored.slice(6);
-        return safeStorage.decryptString(Buffer.from(raw, 'base64'));
-      }
       if (stored.startsWith('aes:')) {
         const buf = Buffer.from(stored.slice(4), 'base64');
         const iv = buf.subarray(0, 12);
@@ -67,6 +62,10 @@ class MacViseStore {
         const decipher = crypto.createDecipheriv('aes-256-gcm', this._fallbackKey(), iv);
         decipher.setAuthTag(tag);
         return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+      }
+      if ((stored.startsWith('ss:') || stored.startsWith('dpapi:')) && safeStorage && safeStorage.isEncryptionAvailable()) {
+        const raw = stored.startsWith('ss:') ? stored.slice(3) : stored.slice(6);
+        return safeStorage.decryptString(Buffer.from(raw, 'base64'));
       }
     } catch {}
     return '';
