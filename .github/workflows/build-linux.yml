@@ -27,11 +27,15 @@ jobs:
       - name: Build Linux AppImage & Debian packages (x64 + ARM64)
         run: npm run dist
 
-      - name: Compute SHA-256 checksums
+      - name: Compute SHA-256 checksums & dynamic changelog
         id: sha
         shell: bash
         run: |
+          NOTES=$(git log -1 --pretty=%B | sed 's/^/- /')
           {
+            echo "notes<<EOF"
+            echo "$NOTES"
+            echo "EOF"
             echo "checksums<<EOF"
             for f in dist/MacVise-*-Linux-*.AppImage dist/MacVise-*-Linux-*.deb; do
               [ -f "$f" ] || continue
@@ -44,12 +48,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.1' }}
-          name: "MacVise pour Linux ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.1' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.8' }}
+          name: "MacVise pour Linux ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.8' }}"
           body: |
-            ### MacVise pour Linux (x86_64 / amd64 & ARM64)
-            - Client natif **SSH, SFTP, FTPS & FTP** double panneau, Terminal intégré, Tunnels SSH, Synchronisation, Éditeur distant et Chat d'équipe chiffré.
-            - Compatible **PC Linux (amd64 / x86_64)** et **ARM64 (VM Linux sur Mac Apple Silicon, Raspberry Pi 4/5)** en `.AppImage` et `.deb`.
+            ### Nouveautés & correctifs
+            ${{ steps.sha.outputs.notes }}
 
             ---
             ${{ steps.sha.outputs.checksums }}
