@@ -13,6 +13,7 @@ const { SSHManager } = require('./ssh-manager');
 let mainWindow = null;
 let store = null;
 let ssh = null;
+let pendingUpdateInfo = null;
 
 process.on('uncaughtException', (err) => {
   try { console.error('[MacVise uncaughtException]', err); } catch {}
@@ -39,7 +40,36 @@ function createWindow() {
     }
   });
 
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) event.preventDefault();
+  });
+
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+function confirmHostKeySync(title, message) {
+  const res = dialog.showMessageBoxSync(mainWindow, {
+    type: 'question',
+    buttons: ['Accepter et mémoriser', 'Refuser'],
+    defaultId: 1,
+    cancelId: 1,
+    title,
+    message
+  });
+  return res === 0;
+}
+
+async function confirmDialogAsync(title, message) {
+  const res = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    buttons: ['Accepter et mémoriser', 'Refuser'],
+    defaultId: 1,
+    cancelId: 1,
+    title,
+    message
+  });
+  return res.response === 0;
 }
 
 function emitToRenderer(channel, payload) {
@@ -185,7 +215,7 @@ function registerIPC() {
             const m = body.match(re) || body.match(/sha256\s*[:=]\s*([a-f0-9]{64})/i);
             if (m) expectedSha = m[1].toLowerCase();
           }
-          resolve({
+          const info = {
             available: isNewerVersion(remote, app.getVersion()),
             current: app.getVersion(),
             latest: remote,
@@ -193,7 +223,9 @@ function registerIPC() {
             url: linuxAsset ? linuxAsset.browser_download_url : rel.html_url,
             assetName: linuxAsset ? linuxAsset.name : '',
             expectedSha
-          });
+          };
+          pendingUpdateInfo = info.available && info.url && info.expectedSha ? info : null;
+          resolve(info);
         } catch {
           resolve({ available: false, current: app.getVersion() });
         }
@@ -202,8 +234,20 @@ function registerIPC() {
     req.on('error', () => resolve({ available: false, current: app.getVersion() }));
   }));
 
-  ipcMain.handle('app:installUpdate', async (_e, { url, assetName, expectedSha }) => {
-    if (!url || !expectedSha) throw new Error('Signature SHA-256 obligatoire absente pour la mise à jour.');
+  ipcMain.handle('app:installUpdate', async () => {
+    if (!pendingUpdateInfo || !pendingUpdateInfo.url || !pendingUpdateInfo.expectedSha) {
+      throw new Error('Aucune mise à jour vérifiée disponible (vérifiez d’abord la mise à jour).');
+    }
+    const { url, assetName, expectedSha, latest } = pendingUpdateInfo;
+    const confirm = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['Télécharger et installer', 'Annuler'],
+      defaultId: 1,
+      cancelId: 1,
+      title: `Installer MacVise v${latest}`,
+      message: `Voulez-vous télécharger et installer MacVise v${latest} ?\n\nSHA-256 vérifié : ${expectedSha}`
+    });
+    if (confirm.response !== 0) return { installed: false, canceled: true };
     const safeName = path.basename(assetName || 'MacVise-Update.deb');
     const dlDir = app.getPath('downloads') || os.tmpdir();
     const dest = path.join(dlDir, safeName);
@@ -256,23 +300,26 @@ function registerIPC() {
   ipcMain.handle('local:compress', (_e, { dir, names, archiveName }) => {
     let clean = String(archiveName || 'archive.zip').trim().replace(/[\\/:"*?<>|]/g, '');
     if (!clean.toLowerCase().endsWith('.zip')) clean += '.zip';
+    const safeItems = (Array.isArray(names) ? names : []).map(n => `./${path.basename(String(n))}`);
+    if (!safeItems.length) throw new Error('Aucun élément à compresser.');
     try {
-      execFileSync('zip', ['-r', '-q', clean, ...names], { cwd: dir, stdio: 'pipe' });
+      execFileSync('zip', ['-r', '-q', `./${clean}`, '--', ...safeItems], { cwd: dir, stdio: 'pipe' });
     } catch {
-      execFileSync('python3', ['-m', 'zipfile', '-c', clean, ...names], { cwd: dir, stdio: 'pipe' });
+      execFileSync('python3', ['-m', 'zipfile', '-c', `./${clean}`, ...safeItems], { cwd: dir, stdio: 'pipe' });
     }
     return true;
   });
   ipcMain.handle('local:extract', (_e, { dir, fileName }) => {
-    const lower = String(fileName || '').toLowerCase();
+    const safeFile = `./${path.basename(String(fileName || ''))}`;
+    const lower = safeFile.toLowerCase();
     if (lower.endsWith('.zip')) {
       try {
-        execFileSync('unzip', ['-o', '-q', fileName], { cwd: dir, stdio: 'pipe' });
+        execFileSync('unzip', ['-o', '-q', '--', safeFile], { cwd: dir, stdio: 'pipe' });
       } catch {
-        execFileSync('python3', ['-m', 'zipfile', '-e', fileName, '.'], { cwd: dir, stdio: 'pipe' });
+        execFileSync('python3', ['-m', 'zipfile', '-e', safeFile, '.'], { cwd: dir, stdio: 'pipe' });
       }
     } else {
-      execFileSync('tar', ['-xf', fileName], { cwd: dir, stdio: 'pipe' });
+      execFileSync('tar', ['-xf', safeFile], { cwd: dir, stdio: 'pipe' });
     }
     return true;
   });
@@ -309,11 +356,19 @@ function registerIPC() {
 
   ipcMain.handle('chat:send', (_e, payload) => ssh.sendChatMessage(payload));
   ipcMain.handle('chat:createRoom', (_e, payload) => ssh.createChatRoom(payload));
+  ipcMain.handle('chat:setEnabled', (_e, enabled) => {
+    store.saveSettings({ chatEnabled: Boolean(enabled) });
+    if (enabled) ssh.startChatIfConnected();
+    else ssh.stopChatPolling();
+    return Boolean(enabled);
+  });
+  ipcMain.handle('knownHosts:list', () => store.listKnownHosts());
+  ipcMain.handle('knownHosts:delete', (_e, hostKey) => store.deleteKnownHost(hostKey));
 }
 
 app.whenReady().then(() => {
   store = new MacViseStore();
-  ssh = new SSHManager(store, emitToRenderer);
+  ssh = new SSHManager(store, emitToRenderer, { confirmHostKeySync, confirmDialogAsync });
   registerIPC();
   createWindow();
 
